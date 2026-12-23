@@ -62,6 +62,9 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 #fix{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;font-size:14px}
 #fix i{display:grid;place-items:center;min-width:22px;height:22px;padding:0 3px;border-radius:11px;border:1.5px solid #fff;background:#c80000;font-style:normal;font-weight:700;font-size:13px;line-height:1}
 #fix i.hit{outline:3px solid #ffe600}
+#fix .o{background:#d76e00}
+#fix b{font-weight:400}
+#fix b+b{margin-left:10px}
 #ent{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #ent b{position:absolute;display:grid;place-items:center;background:#1667d9;border:2px solid #fff;border-radius:28%;color:#fff;line-height:1;font-weight:700;box-shadow:0 0 0 1px #0008}
 #ent b.d{border-width:1px;border-radius:50%}
@@ -203,9 +206,30 @@ const T=48,FILL=['0,0,0,.55','0,200,70,.24','225,0,0,.46','255,150,0,.46','0,200
 let m=null,at={},sel=null,drag=null,dots=[];
 let msg='';
 const off=new Set(),HOW={ボール:'取ると消える',化石:'取ると消える',かばん:'取ると消える',岩:'くだくと消える',木:'切ると消える'};
-const gone=(...n)=>{
-  const f=off.has(n[0]),p=m.q.find(p=>p[0]===n[0]);
-  n.forEach(n=>f?off.delete(n):off.add(n));sel=null;msg=f?'':'#'+n.join('・#')+'は'+(p[9]===2?'目が合って戦うと止まる':HOW[p[5]]||'いない時がある');color();
+const tag=l=>'#'+l.join('・#'),pals=p=>p[10]?m.q.filter(q=>q[10]===p[10]).map(q=>q[0]):[p[0]];       // 同じ印の人は一緒に消える
+const open=m=>{const n=m.w*m.h;m.A??=un(m.walk,n);m.E??=un(m.enc,n);m.B??=un(m.blue,n);if(m.z)m.Z??=un(m.z,n);};
+// l の人がいなくなった時に色が変わるには、ほかに誰がいなくなればいいか。[]＝そのまま変わる、null＝変わらない（first＝歩く人は、最初の位置にいる時の狭い範囲で数える。引っぱって動かした時に変わるかもしれないので）
+function need(l,first){
+  const n=m.w*m.h,g=m.q.filter(p=>l.includes(p[0])),red=g.every(p=>!p[4]),mine=new Uint8Array(n),who=new Map();
+  g.forEach(p=>boxes(p,c=>{if(m.A[c]&&(!m.Z||m.Z[c]))mine[c]=1;}));
+  for(const r of red?[m.nb]:[m.nb,m.nl])for(const [x,y,a,b] of r)for(let j=y;j<y+b;j++)mine.fill(0,j*m.w+x,j*m.w+x+a);
+  for(const p of m.q)if(!l.includes(p[0])&&!off.has(p[0])&&!(red&&p[4])){
+    const o=first&&!p[9]&&p[3];
+    if(o)at[p[0]]=[p[1],p[2]];
+    boxes(p,c=>{if(mine[c]){if(p[9]){if(!who.has(c))who.set(c,new Set());who.get(c).add(p[0]);}else mine[c]=0;}});
+    if(o)delete at[p[0]];
+  }
+  let best=null;
+  for(let c=0;c<n;c++)if(mine[c]){const s=who.get(c);if(!s)return [];if(!best||s.size<best.size)best=s;}
+  return best&&[...best].sort((a,b)=>a-b);
+}
+const say=n=>{
+  const k=need(n),how=new Set(m.q.filter(p=>n.includes(p[0])).map(p=>p[9]===2?'目が合って戦うと止まる':HOW[p[5]]||'いない時がある'));
+  return tag(n)+(how.size>1?'がいない・止まった時の範囲':'は'+[...how][0])+(!k?'。歩く人か岩が近くにあるので、今は色が変わらない':k.length?'。'+tag(k)+'も押すと色が変わる':'');
+};
+const gone=n=>{
+  const f=off.has(n[0]);
+  msg=f?'':say(n);n.forEach(n=>f?off.delete(n):off.add(n));sel=null;color();
 };
 const un=(s,n)=>{const r=new Uint8Array(n),b=s?atob(s):'';if(s)for(let i=0;i<n;i++)r[i]=b.charCodeAt(i>>3)>>(7-(i&7))&1;return r;};
 const spot=p=>at[p[0]]||[p[1],p[2]];
@@ -281,9 +305,9 @@ function color(){
   const on=Object.keys(at).length,go=m.q.some(p=>p[3]===1)?m.q.some(p=>p[3]===2)?'人と岩':'人':m.q.some(p=>p[3])?'岩':'';
   if($('undo')){
     $('undo').style.visibility=on||off.size?'':'hidden';
-    $('hint').textContent=off.size?msg||'いない・止まった時の範囲':on?'その位置にいる時の範囲':[m.q.some(p=>p[9])&&'番号を押すと、いない・止まった時の色',go&&go+'は引っぱると動かせる'].filter(Boolean).join('。');
+    $('hint').textContent=off.size?msg||'いない・止まった時の範囲':on?'その位置にいる時の範囲':[document.querySelector('#people [data-p]')&&'番号を押すと、いない・止まった時の色',go&&go+'は引っぱると動かせる'].filter(Boolean).join('。');
   }
-  document.querySelectorAll('#people button[data-p]').forEach(e=>e.setAttribute('aria-pressed',off.has(+e.dataset.p)));
+  document.querySelectorAll('#people button[data-p]').forEach(e=>e.setAttribute('aria-pressed',off.has(+e.dataset.p.split(',')[0])));
   mark();
 }
 function mark(){
@@ -295,7 +319,7 @@ function mark(){
     if(es[i].hidden=p[8]&&x<0)return [0,0,-99,-99];
     es[i].style.cssText='left:'+X+'px;top:'+Y+'px;width:'+c+'px;height:'+c+'px;z-index:'+(sel===p[0]?999:y+20);
     put.push([a-d/2,b-d/2,a+d/2,b+d/2]);
-    const n=es[i].querySelector('i');n.style.cssText='width:'+d+'px;height:'+d+'px;left:'+(a-X-d/2)+'px;top:'+(b-Y-d/2)+'px;font-size:'+d*(p[0]<10?.68:.56)+'px';
+    const n=es[i].querySelector('i');n.style.cssText='width:'+d+'px;height:'+d+'px;left:'+(a-X-d/2)+'px;top:'+(b-Y-d/2)+'px;font-size:'+d*[0,.68,.56,.44][Math.min(3,n.textContent.length)]+'px';
     const g=es[i].querySelector('img');
     if(g){const [,w,h]=spr[ver][p[7]];g.style.cssText='width:'+w/16*c+'px;height:'+h/16*c+'px;left:'+(8-w/2)/16*c+'px;top:'+(16-h)/16*c+'px';}
     return [X,Y,a,b];
@@ -314,10 +338,10 @@ function ready(x){
   m=x&&x.m||null;at={};sel=drag=null;off.clear();
   $('map').innerHTML=$('npc').innerHTML='';
   if(!m)return;
-  const n=m.w*m.h;m.A??=un(m.walk,n);m.E??=un(m.enc,n);m.B??=un(m.blue,n);if(m.z)m.Z??=un(m.z,n);
+  open(m);
   $('map').setAttribute('viewBox','0 0 '+m.W*T+' '+m.H*T);
-  $('npc').innerHTML=m.q.map(p=>'<div class="np'+(p[3]?' mv':'')+(p[9]?' f':'')+'"'+(p[3]?' tabindex="0" role="button" aria-label="'+p[0]+' '+p[5]+'を動かす"':'')+' data-n="'+p[0]+'">'+(p[7]?'<img alt="" draggable="false" src="'+spr[ver][p[7]][0]+'">':'')+'<i>'+p[0]+'</i><s>'+p[5]+'</s></div>').join('');
-  msg='';const t=$('hint');if(t)t.style.minHeight='';color();if(t)t.style.minHeight=t.offsetHeight+'px';       // 押しても地図の位置がずれないように
+  $('npc').innerHTML=m.q.map(p=>'<div class="np'+(p[3]?' mv':'')+(p[9]?' f':'')+'"'+(p[3]?' tabindex="0" role="button" aria-label="'+p[0]+' '+p[5]+'を動かす"':'')+' data-n="'+p[0]+'">'+(p[7]?'<img alt="" draggable="false" src="'+spr[ver][p[7]][0]+'">':'')+'<i>'+(p[3]?p[0]:m.q.filter(q=>!q[3]&&q[1]===p[1]&&q[2]===p[2]).map(q=>q[0]).join('·'))+'</i><s>'+p[5]+'</s></div>').join('');
+  msg='';const t=$('hint');if(t)t.style.minHeight='';color();if(t){const s=t.textContent;t.style.minHeight=Math.max(t.offsetHeight,...[...document.querySelectorAll('#people [data-p]')].map(e=>{t.textContent=say(e.dataset.p.split(',').map(Number));return t.offsetHeight;}))+'px';t.textContent=s;}       // 押しても地図の位置がずれないように
 }
 const put1=(p,e)=>{const r=wrap.getBoundingClientRect(),c=r.width/m.W;move(p,Math.floor((e.clientX-r.left)/c)-m.L,Math.floor((e.clientY-r.top)/c)-m.U);};
 const move=(p,x,y)=>{const c=spot(p);if(!may(p,x,y)||at[p[0]]&&c[0]===x&&c[1]===y)return;at[p[0]]=[x,y];off.delete(p[0]);color();};
@@ -368,9 +392,12 @@ function show(){
   $('lines').innerHTML=w?w.l.map(l=>'<polyline points="'+l.map(p=>p.join()).join(' ')+'"/>').join(''):'';
   if(w)$('lines').setAttribute('viewBox','0 0 '+w.w+' '+w.h);
   $('names').innerHTML=w?w.n.map((n,i)=>[n,i]).sort((a,b)=>(b[0][1]>=0)-(a[0][1]>=0)).map(([n,i])=>'<b data-i="'+i+'"'+(n[1]<0?' class="g"':'')+'>'+esc(n[0])+'</b>').join(''):'';
-  const q=x&&x.m?x.m.q:[],go=q.filter(p=>p[9]),no=q.filter(p=>!p[9]&&p[3]!==2);       // 止められる人はボタン、止められない人は番号だけ
-  $('people').innerHTML=go.map(p=>'<button type="button" data-p="'+p[0]+'" aria-pressed="false">#'+p[0]+'</button>').join('')
-    +(go.length?'<button type="button" id="undo">元に戻す</button><span id="hint"></span>':q.some(p=>p[3])?'<span id="hint"></span><button type="button" id="undo">元に戻す</button>':'')+(no.length?'<span id="fix">止められない'+no.map(p=>'<i data-f="'+p[0]+'">'+p[0]+'</i>').join('')+'</span>':'');
+  // 押すと色の変わる人はボタン（一緒に消える人は1つに）、止められない人と、止めても色の変わらない人は番号だけ
+  m=x&&x.m||null;at={};off.clear();if(m)open(m);
+  const q=m?m.q:[],no=q.filter(p=>!p[9]&&p[3]!==2),sets=q.filter(p=>p[9]).map(p=>pals(p)).filter((l,i,a)=>a.findIndex(k=>k[0]===l[0])===i),go=sets.filter(l=>need(l,1)),idle=q.filter(p=>p[9]&&!go.some(l=>l.includes(p[0])));
+  const chips=(t,l,c)=>l.length?'<b>'+t+'</b>'+l.map(p=>'<i class="'+c+'" data-f="'+p[0]+'">'+p[0]+'</i>').join(''):'';
+  $('people').innerHTML=go.map(l=>'<button type="button" data-p="'+l.join()+'" aria-pressed="false">'+tag(l)+'</button>').join('')
+    +(go.length?'<button type="button" id="undo">元に戻す</button><span id="hint"></span>':q.some(p=>p[3])?'<span id="hint"></span><button type="button" id="undo">元に戻す</button>':'')+(no.length||idle.length?'<span id="fix">'+chips('止められない',no,'')+chips('止めても変わらない',idle,'o')+'</span>':'');
   z=1;wrap.style.width='100%';pane.scrollTo(0,0);
   doors(w,x);ready(x);$('ping').hidden=true;
   if(w&&keep&&keep[0]===ver){z=keep[1];wrap.style.width=z*100+'%';pane.scrollTo(keep[2],keep[3]);}
@@ -389,7 +416,7 @@ function route(){
   show();
 }
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=(D[ver].find(y=>y.id===cur)||{}).name,k=b.dataset.v;if(world>=0)return go('#'+k+'-w0');go('#'+k+'-'+(D[k].find(y=>y.name===n)||D[k][0]).id);};
-$('people').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='undo'){at={};sel=null;msg='';off.clear();color();}else gone(+b.dataset.p);};
+$('people').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='undo'){at={};sel=null;msg='';off.clear();color();}else gone(b.dataset.p.split(',').map(Number));};
 $('list').onclick=e=>{const b=e.target.closest('button');if(b){go('#'+ver+'-'+(b.dataset.w?'w'+b.dataset.w:b.dataset.z));$('view').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}};
 $('zi').onclick=()=>zoom(z*1.6);$('zo').onclick=()=>zoom(z/1.6);
 $('back').onclick=()=>go('#'+ver+'-w0');
@@ -405,9 +432,9 @@ wrap.onclick=e=>{
   else{      // 名前の札の上では、点の真上を押した時だけ入る
     const d=door(e),r=wrap.getBoundingClientRect(),far=m?dots.map(([,,a,b],i)=>[Math.hypot(a-e.clientX+r.left,b-e.clientY+r.top),i]).filter(q=>!m.q[q[1]][3]).sort((a,b)=>a[0]-b[0])[0]:null;
     if(far&&far[0]<18&&!(d&&Math.hypot(d.X-e.clientX+r.left,d.Y-e.clientY+r.top)<far[0])){
-      const q=m.q[far[1]],l=m.q.filter(p=>!p[3]&&p[9]&&p[1]===q[1]&&p[2]===q[2]).map(p=>p[0]);
-      document.querySelectorAll('#fix i').forEach(e=>e.className=!l.length&&+e.dataset.f===q[0]?'hit':'');       // 止められない人は、上の番号を光らせるだけ
-      if(l.length)gone(...l);
+      const q=m.q[far[1]],l=[...new Set(m.q.filter(p=>!p[3]&&p[9]&&p[1]===q[1]&&p[2]===q[2]).flatMap(pals))].filter(n=>!document.querySelector('#fix [data-f="'+n+'"]'));
+      document.querySelectorAll('#fix i').forEach(e=>e.classList.toggle('hit',!l.length&&+e.dataset.f===q[0]));       // ボタンの無い人は、上の番号を光らせるだけ
+      if(l.length)gone(l);
       return;
     }
     if(d&&(d.box&&w&&c1(e,d.box,r)||!on(e)||Math.hypot(d.X-e.clientX+r.left,d.Y-e.clientY+r.top)<7))return enter(d);
